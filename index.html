@@ -107,6 +107,14 @@
     color: #ffe8a3; text-shadow: 0 0 20px rgba(255, 210, 110, .55), 0 2px 12px #000;
   }
 
+  #audioBtn {
+    position: fixed; left: max(16px, env(safe-area-inset-left)); bottom: max(20px, env(safe-area-inset-bottom));
+    z-index: 29; padding: 9px 13px; border-radius: 999px; cursor: pointer;
+    border: 1px solid rgba(255, 255, 255, .28); background: rgba(16, 22, 20, .65);
+    -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+    color: #eef5ec; font-size: 12px;
+  }
+
   #replay {
     position: fixed; right: max(20px, env(safe-area-inset-right)); bottom: max(20px, env(safe-area-inset-bottom));
     width: 48px; height: 48px; border-radius: 50%; padding: 0; cursor: pointer;
@@ -153,6 +161,7 @@
 </div>
 
 <div class="fade" id="fade"></div>
+<button id="audioBtn" type="button" aria-label="Activar música">♪ Música</button>
 <button id="replay" aria-label="Repetir secuencia">
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
     <path d="M3 12a9 9 0 1 0 3-6.7" /><path d="M3 4v5h5" />
@@ -171,6 +180,71 @@ document.body.prepend(renderer.domElement);
 
 const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const loadImage = (src) => new Promise((ok, fail) => { const im = new Image(); im.onload = () => ok(im); im.onerror = fail; im.src = src; });
+
+// ==================== AUDIO (INTENTO AL ABRIR + RESCATE AL PRIMER TOQUE) ====================
+const bgAudio = new Audio('./audio.mp3');
+bgAudio.loop = true;
+bgAudio.preload = 'auto';
+bgAudio.volume = 0.0;
+
+const audioBtn = document.getElementById('audioBtn');
+let audioUnlocked = false;
+let fadeTimer = null;
+
+function fadeAudioTo(target = 0.72, durationMs = 1400) {
+  clearInterval(fadeTimer);
+  const startVol = bgAudio.volume;
+  const startTime = performance.now();
+  fadeTimer = setInterval(() => {
+    const p = Math.min(1, (performance.now() - startTime) / durationMs);
+    bgAudio.volume = startVol + (target - startVol) * p;
+    if (p >= 1) clearInterval(fadeTimer);
+  }, 40);
+}
+
+async function tryAutoplayAudio() {
+  try {
+    await bgAudio.play();
+    audioUnlocked = true;
+    fadeAudioTo(0.72, 1400);
+    audioBtn.textContent = '❚❚ Música';
+  } catch {
+    audioBtn.textContent = '♪ Toca para oír';
+  }
+}
+
+async function unlockOnFirstGesture() {
+  if (audioUnlocked) return;
+  try {
+    await bgAudio.play();
+    audioUnlocked = true;
+    fadeAudioTo(0.72, 1000);
+    audioBtn.textContent = '❚❚ Música';
+  } catch {
+    audioBtn.textContent = '♪ Toca aquí';
+  }
+}
+
+audioBtn.addEventListener('click', async (e) => {
+  e.stopPropagation();
+  if (bgAudio.paused) {
+    try {
+      await bgAudio.play();
+      audioUnlocked = true;
+      fadeAudioTo(0.72, 900);
+      audioBtn.textContent = '❚❚ Música';
+    } catch {
+      audioBtn.textContent = '♪ Sin audio';
+    }
+  } else {
+    bgAudio.pause();
+    audioBtn.textContent = '♪ Música';
+  }
+});
+
+document.addEventListener('pointerdown', unlockOnFirstGesture, { passive: true });
+document.addEventListener('touchstart', unlockOnFirstGesture, { passive: true });
+tryAutoplayAudio();
 
 (() => {
   const c = document.getElementById('grain'), g = c.getContext('2d'), img = g.createImageData(256, 256);
